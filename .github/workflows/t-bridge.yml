@@ -1,6 +1,0 @@
-name: T Bridge
-on: workflow_dispatch
-jobs:
-  b:
-    uses: ./.github/workflows/bridge.yml
-    secrets: inherit
