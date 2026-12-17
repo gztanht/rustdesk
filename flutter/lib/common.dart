@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:http/http.dart' as http;
+
 import 'package:back_button_interceptor/back_button_interceptor.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/foundation.dart';
@@ -3061,7 +3063,9 @@ int versionCmp(String v1, String v2) {
 }
 
 String getWindowName({WindowType? overrideType}) {
-  final name = bind.mainGetAppNameSync();
+  // DouBao-85 2026-12-17: 定制客户端固定中文标题
+  final name =
+      isCustomClient ? '信息中心远程访问桌面' : bind.mainGetAppNameSync();
   switch (overrideType ?? kWindowType) {
     case WindowType.Main:
       return name;
@@ -4116,6 +4120,11 @@ void earlyAssert() {
 
 void checkUpdate() {
   if (!isWeb) {
+    // DouBao-85 2026-12-17: 定制客户端走自建更新源 rustdesk.dgarden.vip
+    if (isCustomClient) {
+      Future.delayed(const Duration(seconds: 3), netdeskCheckUpdate);
+      return;
+    }
     if (!bind.isCustomClient()) {
       platformFFI.registerEventHandler(
           kCheckSoftwareUpdateFinish, kCheckSoftwareUpdateFinish,
@@ -4334,4 +4343,71 @@ Widget? buildAvatarWidget({
       errorBuilder: (_, __, ___) => fallback ?? SizedBox.shrink(),
     ),
   );
+}
+
+// ===== DouBao-85 2026-12-17: Netdesk 自建更新检查（82.160 分发） =====
+const kNetdeskUpdateManifest = 'https://rustdesk.dgarden.vip/version.json';
+
+int netdeskVersionNumber(String v) {
+  final parts = v.trim().replaceFirst(RegExp(r'^[vV]'), '').split(RegExp(r'[._+-]'));
+  var n = 0;
+  for (var i = 0; i < 4; i++) {
+    final seg =
+        i < parts.length ? parts[i].replaceAll(RegExp(r'[^0-9]'), '') : '';
+    n = n * 1000 + (seg.isEmpty ? 0 : (int.tryParse(seg) ?? 0));
+  }
+  return n;
+}
+
+Future<void> netdeskCheckUpdate() async {
+  try {
+    final resp = await http
+        .get(Uri.parse(kNetdeskUpdateManifest))
+        .timeout(const Duration(seconds: 10));
+    if (resp.statusCode != 200) {
+      return;
+    }
+    final data = jsonDecode(resp.body);
+    if (data is! Map) {
+      return;
+    }
+    final latest = '${data['version'] ?? ''}';
+    if (latest.isEmpty) {
+      return;
+    }
+    final current = await bind.mainGetVersion();
+    if (netdeskVersionNumber(latest) <= netdeskVersionNumber(current)) {
+      return;
+    }
+    final page = '${data['page'] ?? ''}';
+    if (page.isEmpty) {
+      return;
+    }
+    final notes = '${data['notes'] ?? ''}';
+    final ctx = Get.context;
+    if (ctx == null) {
+      return;
+    }
+    showDialog<void>(
+      context: ctx,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text('发现新版本 $latest'),
+        content: Text(
+            '当前版本 $current${notes.isEmpty ? '' : '\n$notes'}'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: const Text('稍后')),
+          TextButton(
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                launchUrl(Uri.parse(page));
+              },
+              child: const Text('立即下载')),
+        ],
+      ),
+    );
+  } catch (e) {
+    debugPrint('netdesk update check failed: $e');
+  }
 }
