@@ -705,7 +705,10 @@ jobs:
             }
           - {
               target: aarch64-apple-darwin,
-              os: macos-14,
+              # DouBao-85 2026-12-18: 免费账号拿不到 arm64 macOS runner（排队即被取消），
+              # 改在 Intel runner 上交叉编译 arm64。
+              os: macos-26-intel,
+              cross-target: aarch64-apple-darwin,
               # extra-build-args: "--disable-flutter-texture-render", # disable this for mac, because we see a lot of users reporting flickering both on arm and x64, and we can not confirm if texture rendering has better performance if htere is no vram, https://github.com/rustdesk/rustdesk/issues/6296
               extra-build-args: "--screencapturekit",
               extra-cargo-features: ",screencapturekit",
@@ -904,6 +907,11 @@ jobs:
             sed -i -e "s/osx_minimum_system_version = \"[0-9]*.[0-9]*\"/osx_minimum_system_version = \"${MIN_MACOS_VERSION}\"/" Cargo.toml
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
             echo "MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}" >> "$GITHUB_ENV"
+          fi
+          if [ -n "${{ matrix.job.cross-target }}" ]; then
+            rustup target add ${{ matrix.job.cross-target }}
+            echo "NETDESK_CARGO_TARGET=${{ matrix.job.cross-target }}" >> "$GITHUB_ENV"
+            echo "NETDESK_MAC_ARCH=arm64" >> "$GITHUB_ENV"
           fi
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
 
