@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 import 'dart:math';
 
@@ -4375,6 +4376,29 @@ Future<String?> netdeskFetchManifest() async {
   }
 }
 
+// DouBao-85 2026-12-18: 分发站不提供首页，按本机平台/芯片直接给安装包地址
+String netdeskDownloadUrl(String version, Map data) {
+  final v = version.trim().replaceFirst(RegExp(r'^[vV]'), '');
+  const base = 'https://rustdesk.dgarden.vip/';
+  final abi = Abi.current();
+  if (Platform.isMacOS) {
+    return base +
+        (abi == Abi.macosArm64
+            ? 'Netdesk-$v-macOS-aarch64.dmg'
+            : 'Netdesk-$v-macOS-x86_64.dmg');
+  }
+  if (Platform.isWindows) {
+    return base +
+        (abi == Abi.windowsArm64
+            ? 'Netdesk-$v-Windows-aarch64.zip'
+            : 'Netdesk-$v-Windows-x86_64.zip');
+  }
+  if (Platform.isLinux) {
+    return base + 'Netdesk-$v-x86_64.rpm';
+  }
+  return '${data['page'] ?? ''}';
+}
+
 Future<void> netdeskCheckUpdate() async {
   try {
     final body = await netdeskFetchManifest();
@@ -4393,7 +4417,7 @@ Future<void> netdeskCheckUpdate() async {
     if (netdeskVersionNumber(latest) <= netdeskVersionNumber(current)) {
       return;
     }
-    final page = '${data['page'] ?? ''}';
+    final page = netdeskDownloadUrl(latest, data);
     if (page.isEmpty) {
       return;
     }
