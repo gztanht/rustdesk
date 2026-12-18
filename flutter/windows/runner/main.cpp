@@ -92,6 +92,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       app_name = std::wstring(app_name_buffer);
     }
   }
+  // DouBao-85 2026-12-18：定制客户端窗口标题固定中文
+  app_name = L"信息中心远程访问桌面";
 
   // Uri links dispatch
   HWND hwnd = ::FindWindowW(getWindowClassName(), app_name.c_str());
