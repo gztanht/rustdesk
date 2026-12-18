@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
-import 'package:http/http.dart' as http;
 
 import 'package:back_button_interceptor/back_button_interceptor.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
@@ -4359,15 +4359,29 @@ int netdeskVersionNumber(String v) {
   return n;
 }
 
+Future<String?> netdeskFetchManifest() async {
+  final client = HttpClient();
+  try {
+    final req = await client
+        .getUrl(Uri.parse(kNetdeskUpdateManifest))
+        .timeout(const Duration(seconds: 10));
+    final resp = await req.close().timeout(const Duration(seconds: 10));
+    if (resp.statusCode != 200) {
+      return null;
+    }
+    return await resp.transform(utf8.decoder).join();
+  } finally {
+    client.close(force: true);
+  }
+}
+
 Future<void> netdeskCheckUpdate() async {
   try {
-    final resp = await http
-        .get(Uri.parse(kNetdeskUpdateManifest))
-        .timeout(const Duration(seconds: 10));
-    if (resp.statusCode != 200) {
+    final body = await netdeskFetchManifest();
+    if (body == null) {
       return;
     }
-    final data = jsonDecode(resp.body);
+    final data = jsonDecode(body);
     if (data is! Map) {
       return;
     }
