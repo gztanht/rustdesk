@@ -501,8 +501,8 @@ jobs:
         with:
           name: netdesk-linux-${{ matrix.job.arch }}
           path: |
-            rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.deb
-            rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.rpm
+            rustdesk-*.deb
+            rustdesk-*.rpm
           if-no-files-found: warn
 
       # only x86_64 for arch since we can not find newest arm64 docker image to build
