@@ -4387,6 +4387,15 @@ String netdeskDownloadUrl(String version, Map data) {
             ? 'Netdesk-$v-macOS-aarch64.dmg'
             : 'Netdesk-$v-macOS-x86_64.dmg');
   }
+  if (Platform.isAndroid) {
+    if (abi == Abi.androidArm64) {
+      return base + 'Netdesk-$v-android-arm64.apk';
+    }
+    if (abi == Abi.androidX64) {
+      return base + 'Netdesk-$v-android-x86_64.apk';
+    }
+    return base + 'Netdesk-$v-android-armv7.apk';
+  }
   if (Platform.isWindows) {
     return base +
         (abi == Abi.windowsArm64
