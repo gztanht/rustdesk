@@ -705,10 +705,11 @@ jobs:
             }
           - {
               target: aarch64-apple-darwin,
-              # DouBao-85 2026-12-18: 免费账号拿不到 arm64 macOS runner（排队即被取消），
-              # 改在 Intel runner 上交叉编译 arm64。
-              os: macos-26-intel,
-              cross-target: aarch64-apple-darwin,
+              # DouBao-85 2026-12-19：改回 arm64 原生 runner 直接构建。
+              # 原因：Intel runner 交叉编译 arm64 连续失败——vcpkg 装成 x64-osx，
+              # hwcodec 找不到 arm64-osx 下的 ffmpeg 头文件（libavcodec/avcodec.h）。
+              # 原生 runner 上 cargo/vcpkg/Flutter 都是 arm64，无需交叉参数。
+              os: macos-14,
               # extra-build-args: "--disable-flutter-texture-render", # disable this for mac, because we see a lot of users reporting flickering both on arm and x64, and we can not confirm if texture rendering has better performance if htere is no vram, https://github.com/rustdesk/rustdesk/issues/6296
               extra-build-args: "--screencapturekit",
               extra-cargo-features: ",screencapturekit",
