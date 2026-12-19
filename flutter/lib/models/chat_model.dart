@@ -168,10 +168,13 @@ class ChatModel with ChangeNotifier {
     }
     // mobile check navigationBar
     final bar = navigationBarKey.currentWidget;
-    if (bar != null) {
-      if ((bar as BottomNavigationBar).currentIndex == 1) {
+    if (bar is BottomNavigationBar) {
+      if (bar.currentIndex == 1) {
         return;
       }
+    } else if (HomePage.homeKey.currentState?.selectedIndex == 1) {
+      // DouBao-85 2026-12-19：平板走侧边导航时没有底部栏，按首页当前页判断
+      return;
     }
 
     final overlayState = _blockableOverlayState.state;

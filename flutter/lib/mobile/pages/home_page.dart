@@ -59,8 +59,27 @@ class HomePageState extends State<HomePage> {
     _pages.add(SettingsPage());
   }
 
+  /// 切换底部/侧边导航选中的页面（DouBao-85 2026-12-19：手机底部导航与平板侧边导航共用）
+  void selectPage(int index) {
+    if (_selectedIndex == index) return;
+    setState(() {
+      _selectedIndex = index;
+    });
+    // close chat overlay when go chat page
+    if (isChatPageCurrentTab) {
+      gFFI.chatModel.hideChatIconOverlay();
+      gFFI.chatModel.hideChatWindowOverlay();
+      gFFI.chatModel.mobileClearClientUnread(
+          gFFI.chatModel.currentKey.connId);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    // 平板/横屏自适应：宽度达到断点后把底部导航栏换成左侧导航栏，
+    // 页面内容用满横向空间，避免手机版单列在平板上两侧大面积留白。
+    final screenWidth = MediaQuery.of(context).size.width;
+    final wide = screenWidth >= kTabletBreakpoint;
     return WillPopScope(
         onWillPop: () async {
           if (_selectedIndex != 0) {
@@ -79,30 +98,44 @@ class HomePageState extends State<HomePage> {
             title: appTitle(),
             actions: _pages.elementAt(_selectedIndex).appBarActions,
           ),
-          bottomNavigationBar: BottomNavigationBar(
-            key: navigationBarKey,
-            items: _pages
-                .map((page) =>
-                    BottomNavigationBarItem(icon: page.icon, label: page.title))
-                .toList(),
-            currentIndex: _selectedIndex,
-            type: BottomNavigationBarType.fixed,
-            selectedItemColor: MyTheme.accent, //
-            unselectedItemColor: MyTheme.darkGray,
-            onTap: (index) => setState(() {
-              // close chat overlay when go chat page
-              if (_selectedIndex != index) {
-                _selectedIndex = index;
-                if (isChatPageCurrentTab) {
-                  gFFI.chatModel.hideChatIconOverlay();
-                  gFFI.chatModel.hideChatWindowOverlay();
-                  gFFI.chatModel.mobileClearClientUnread(
-                      gFFI.chatModel.currentKey.connId);
-                }
-              }
-            }),
-          ),
-          body: _pages.elementAt(_selectedIndex),
+          bottomNavigationBar: wide
+              ? null
+              : BottomNavigationBar(
+                  key: navigationBarKey,
+                  items: _pages
+                      .map((page) => BottomNavigationBarItem(
+                          icon: page.icon, label: page.title))
+                      .toList(),
+                  currentIndex: _selectedIndex,
+                  type: BottomNavigationBarType.fixed,
+                  selectedItemColor: MyTheme.accent, //
+                  unselectedItemColor: MyTheme.darkGray,
+                  onTap: selectPage,
+                ),
+          body: wide
+              ? Row(
+                  children: [
+                    NavigationRail(
+                      key: navigationRailKey,
+                      extended: screenWidth >= kTabletExtendedBreakpoint,
+                      labelType: screenWidth >= kTabletExtendedBreakpoint
+                          ? NavigationRailLabelType.none
+                          : NavigationRailLabelType.all,
+                      selectedIndex: _selectedIndex,
+                      selectedIconTheme:
+                          IconThemeData(color: MyTheme.accent),
+                      selectedLabelTextStyle: TextStyle(color: MyTheme.accent),
+                      onDestinationSelected: selectPage,
+                      destinations: _pages
+                          .map((page) => NavigationRailDestination(
+                              icon: page.icon, label: Text(page.title)))
+                          .toList(),
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: _pages.elementAt(_selectedIndex)),
+                  ],
+                )
+              : _pages.elementAt(_selectedIndex),
         ));
   }
 

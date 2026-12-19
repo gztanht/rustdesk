@@ -52,6 +52,11 @@ import 'package:flutter_hbb/utils/http_service.dart' as http;
 
 final globalKey = GlobalKey<NavigatorState>();
 final navigationBarKey = GlobalKey();
+// DouBao-85 2026-12-19：平板自适应。宽度达到断点即把底部导航换成侧边导航；
+// 更宽的屏幕（横屏平板）让侧边栏展开显示文字，避免只剩图标看不懂。
+final navigationRailKey = GlobalKey();
+const double kTabletBreakpoint = 720;
+const double kTabletExtendedBreakpoint = 1180;
 
 final isAndroid = isAndroid_;
 final isIOS = isIOS_;

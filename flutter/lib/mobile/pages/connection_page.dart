@@ -354,9 +354,15 @@ class _ConnectionPageState extends State<ConnectionPage> {
             .marginOnly(bottom: 10, top: 15, left: 12),
       w
     ]);
-    return Align(
-        alignment: Alignment.topCenter,
-        child: Container(constraints: kMobilePageConstraints, child: child));
+    // DouBao-85 2026-12-19：平板/横屏时 ID 卡片跟着放宽（仍居中，不铺满整屏）
+    return LayoutBuilder(builder: (context, constraints) {
+      final maxWidth =
+          constraints.maxWidth >= kTabletBreakpoint ? 720.0 : 600.0;
+      return Align(
+          alignment: Alignment.topCenter,
+          child: Container(
+              constraints: BoxConstraints(maxWidth: maxWidth), child: child));
+    });
   }
 
   @override

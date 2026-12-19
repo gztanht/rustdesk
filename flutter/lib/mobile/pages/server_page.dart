@@ -746,10 +746,14 @@ class ConnectionManager extends StatelessWidget {
                                   onPressed: () {
                                     gFFI.chatModel.changeCurrentKey(
                                         MessageKey(client.peerId, client.id));
+                                    // DouBao-85 2026-12-19：平板走侧边导航时没有底部栏，
+                                    // 为空就通过首页状态切页，避免点了没反应
                                     final bar = navigationBarKey.currentWidget;
-                                    if (bar != null) {
-                                      bar as BottomNavigationBar;
+                                    if (bar is BottomNavigationBar) {
                                       bar.onTap!(1);
+                                    } else {
+                                      HomePage.homeKey.currentState
+                                          ?.selectPage(1);
                                     }
                                   },
                                   icon: unreadTopRightBuilder(
