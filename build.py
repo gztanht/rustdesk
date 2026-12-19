@@ -848,7 +848,10 @@ def build_flutter_dmg(version, features):
     # 所以在 target/release 下放一份同名副本供 Xcode 链接（不影响 cargo 产物本身）。
     if cross_target:
         system2('mkdir -p target/release')
+        # Runner.xcodeproj 的 fileRef 写死 ../../target/release/liblibrustdesk.dylib
+        # （Embed Libraries 阶段要从这里取），所以两个名字都要放。
         system2(f'cp {out_dir}/librustdesk.dylib target/release/librustdesk.dylib')
+        system2(f'cp {out_dir}/liblibrustdesk.dylib target/release/liblibrustdesk.dylib')
     # DouBao-85 2026-12-19：再用 LIBRARY_PATH 把真实产物目录直接喂给 clang/ld。
     # 原因：Runner.xcodeproj 的 LIBRARY_SEARCH_PATHS 只有 ../../target/release，
     # 交叉编译产物却在 target/<triple>/release，实测仍报
