@@ -842,6 +842,13 @@ def build_flutter_dmg(version, features):
     # copy dylib
     system2(
         f"cp {out_dir}/liblibrustdesk.dylib {out_dir}/librustdesk.dylib")
+    # DouBao-85 2026-12-19：交叉编译时 cargo 产物在 target/<triple>/release，
+    # 而 Runner.xcodeproj 的 LIBRARY_SEARCH_PATHS 固定是 ../../target/release，
+    # 直接跑 xcodebuild 会报 `ld: library 'librustdesk' not found`。
+    # 所以在 target/release 下放一份同名副本供 Xcode 链接（不影响 cargo 产物本身）。
+    if cross_target:
+        system2('mkdir -p target/release')
+        system2(f'cp {out_dir}/librustdesk.dylib target/release/librustdesk.dylib')
     os.chdir('flutter')
     # cargo builds a single-arch dylib; restrict Xcode to the same arch
     # so the universal-by-default ARCHS_STANDARD doesn't try to link a missing slice.
