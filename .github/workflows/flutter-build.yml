@@ -868,8 +868,13 @@ jobs:
         env:
           VCPKG_BINARY_SOURCES: ${{ steps.vcpkg-cache.outputs.binary-sources || 'clear' }}
         run: |
+          # DouBao-85 2026-12-19：显式指定 triplet。
+          # 原因：交叉编译 arm64 时在 Intel runner 上默认装成 x64-osx，hwcodec 会去找
+          # vcpkg/installed/arm64-osx/include 找不到 ffmpeg 头文件（fatal error:
+          # libavcodec/avcodec.h file not found），arm64 包因此编译失败。
           if ! $VCPKG_ROOT/vcpkg \
             install \
+            --triplet ${{ matrix.job.vcpkg-triplet }} \
             --x-install-root="$VCPKG_ROOT/installed"; then
             find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do
               echo "$_1:"
