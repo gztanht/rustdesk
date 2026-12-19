@@ -910,8 +910,11 @@ jobs:
           fi
           if [ -n "${{ matrix.job.cross-target }}" ]; then
             rustup target add ${{ matrix.job.cross-target }}
-            echo "NETDESK_CARGO_TARGET=${{ matrix.job.cross-target }}" >> "$GITHUB_ENV"
-            echo "NETDESK_MAC_ARCH=arm64" >> "$GITHUB_ENV"
+            # DouBao-85 2026-12-19：必须在本 step 内直接 export。
+            # 原因：写 $GITHUB_ENV 只对后续 step 生效，build.py 读不到环境变量，
+            # 结果标称 aarch64 的 dmg 里实际是 x86_64（只能靠 Rosetta 运行）。
+            export NETDESK_CARGO_TARGET="${{ matrix.job.cross-target }}"
+            export NETDESK_MAC_ARCH=arm64
           fi
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
 
@@ -933,13 +936,33 @@ jobs:
           # Opt-in, and its macOS tests run nowhere else.
           cargo test --locked --release -p clipboard --features unix-file-copy-paste
 
-      - name: create unsigned dmg
+      - name: rename, ad-hoc sign and create dmg
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
+          set -euo pipefail
+          REL=./flutter/build/macos/Build/Products/Release
+          # DouBao-85 2026-12-19：把包名/可执行名改成 Netdesk 并 ad-hoc 重新签名。
+          # 原因 1：src/platform/macos.rs 里安装/服务/升级逻辑全部按
+          #         /Applications/{app_name}.app/Contents/MacOS/{app_name} 判断，
+          #         app_name=Netdesk，包和可执行文件必须同名，否则“显示已安装/运行”判断失效。
+          # 原因 2：build.py 往 bundle 里拷了 service，原有签名已失效；Apple Silicon 上
+          #         签名无效的 App 会被内核直接杀掉，双击毫无反应也不弹窗。
+          rm -rf "$REL/Netdesk.app"
+          mv "$REL/RustDesk.app" "$REL/Netdesk.app"
+          mv "$REL/Netdesk.app/Contents/MacOS/RustDesk" "$REL/Netdesk.app/Contents/MacOS/Netdesk"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable Netdesk" "$REL/Netdesk.app/Contents/Info.plist"
+          codesign --force --deep --sign - "$REL/Netdesk.app"
+          codesign --verify --deep --strict "$REL/Netdesk.app"
+          # 架构自检：防止再出现“标称 aarch64 实际是 x86_64”的错包（那是上一版打不开的根因之一）
+          EXPECT="${{ matrix.job.arch == 'aarch64' && 'arm64' || 'x86_64' }}"
+          for b in "$REL/Netdesk.app/Contents/MacOS/Netdesk" "$REL/Netdesk.app/Contents/MacOS/service"; do
+            file "$b" | grep -q "$EXPECT" || { echo "::error::架构不符（期望 $EXPECT）：$(file "$b")"; exit 1; }
+          done
+          echo "ad-hoc 签名校验通过；架构：$(file "$REL/Netdesk.app/Contents/MacOS/Netdesk")"
           CREATE_DMG="$(command -v create-dmg)"
           CREATE_DMG="$(readlink -f "$CREATE_DMG")"
           sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
-          create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/RustDesk.app
+          create-dmg --icon "Netdesk.app" 200 190 --hide-extension "Netdesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg "$REL/Netdesk.app"
 
       - name: Upload unsigned macOS app
         if: env.UPLOAD_ARTIFACT == 'true'
