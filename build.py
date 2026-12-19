@@ -849,6 +849,11 @@ def build_flutter_dmg(version, features):
     if cross_target:
         system2('mkdir -p target/release')
         system2(f'cp {out_dir}/librustdesk.dylib target/release/librustdesk.dylib')
+    # DouBao-85 2026-12-19：再用 LIBRARY_PATH 把真实产物目录直接喂给 clang/ld。
+    # 原因：Runner.xcodeproj 的 LIBRARY_SEARCH_PATHS 只有 ../../target/release，
+    # 交叉编译产物却在 target/<triple>/release，实测仍报
+    # ld: library 'librustdesk' not found；LIBRARY_PATH 是 ld 原生搜索路径，最稳。
+    lib_path = os.path.abspath(out_dir)
     os.chdir('flutter')
     # cargo builds a single-arch dylib; restrict Xcode to the same arch
     # so the universal-by-default ARCHS_STANDARD doesn't try to link a missing slice.
@@ -856,7 +861,8 @@ def build_flutter_dmg(version, features):
     mac_arch = os.environ.get('NETDESK_MAC_ARCH', '').strip() or (
         'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86_64')
     system2(
-        f'FLUTTER_XCODE_ARCHS={mac_arch} FLUTTER_XCODE_ONLY_ACTIVE_ARCH=YES flutter build macos --release')
+        f'LIBRARY_PATH={lib_path}:$LIBRARY_PATH FLUTTER_XCODE_ARCHS={mac_arch} '
+        'FLUTTER_XCODE_ONLY_ACTIVE_ARCH=YES flutter build macos --release')
     system2(f'cp -rf ../{out_dir}/service ./build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS/')
     '''
     system2(
