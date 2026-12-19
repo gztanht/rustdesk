@@ -82,6 +82,12 @@
       "name": "ffmpeg",
       "host": false,
       "platform": "((android | ios | (linux & arm32)) & static)"
+    },
+    {
+      "_comment": "DouBao-85 2026-12-20: macOS 交叉编译 arm64 时必须再要一份目标架构的 ffmpeg。上一条 ffmpeg 是 host:true，只会装成 runner 自身的 x64-osx，hwcodec 找不到 arm64-osx 的头文件/库；这里补一条非 host 的 osx 依赖，让 vcpkg 同时装出 arm64-osx。",
+      "name": "ffmpeg",
+      "host": false,
+      "platform": "osx"
     }
   ],
   "vcpkg-configuration": {
