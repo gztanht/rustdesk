@@ -1,10 +1,11 @@
 name: Netdesk MSI
 
 # DouBao-85 2026-12-19
-# 原因：Windows 只发 zip，解压后还得点应用里的「安装」才进 Program Files，用户要的是双击就能装的标准安装包。
-# 改了什么：新增本工作流——取 Windows 客户端构建产物，把 rustdesk.exe 改名为 Netdesk.exe，
-#   用仓库自带的 WiX 工程（res/msi）打 x64 MSI：安装到 %ProgramFiles%\Netdesk、注册服务、带卸载项。
-#   产物：Netdesk-<版本>-Windows-x86_64.msi（artifact 名 netdesk-msi-x86_64）。
+# 原因：Windows 只发 zip，解压后还得点应用里的「安装」才进 Program Files，用户要的是双击就能装的标准安装包；
+#       另外只在 x64 上提供，Windows on ARM 机器没有对应安装包。
+# 改了什么：新增本工作流（矩阵 x64 + ARM64）——取 Windows 客户端构建产物，把 rustdesk.exe 改名 Netdesk.exe，
+#   用仓库自带的 WiX 工程（res/msi）打 MSI：安装到 %ProgramFiles%\Netdesk、注册服务、带卸载项。
+#   产物：Netdesk-<版本>-Windows-x86_64.msi / Netdesk-<版本>-Windows-aarch64.msi
 on:
   workflow_dispatch:
     inputs:
@@ -19,8 +20,22 @@ on:
 jobs:
   msi:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    runs-on: windows-2022
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: windows-2022
+            msi-platform: x64
+            msbuild-arch: x86
+          - arch: aarch64
+            os: windows-11-arm
+            msi-platform: ARM64
+            msbuild-arch: arm64
+    env:
+      MSI_PLATFORM: ${{ matrix.msi-platform }}
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4
@@ -46,7 +61,7 @@ jobs:
             $run = gh run list -R $repo -w "Build the flutter version of the RustDesk" -L 10 --json databaseId,conclusion --jq '.[]|select(.conclusion=="success")|.databaseId' | Select-Object -First 1
           }
           Write-Host "使用 run=$run"
-          gh run download $run -R $repo -n rustdesk-unsigned-windows-x86_64 -D dist
+          gh run download $run -R $repo -n rustdesk-unsigned-windows-${{ matrix.arch }} -D dist
           if (-not (Test-Path dist\rustdesk.exe)) { throw "产物里没有 rustdesk.exe" }
           Rename-Item dist\rustdesk.exe Netdesk.exe
           Get-ChildItem dist | Select-Object -First 8 Name, Length
@@ -54,7 +69,7 @@ jobs:
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
         with:
-          msbuild-architecture: x86
+          msbuild-architecture: ${{ matrix.msbuild-arch }}
 
       - name: 编译 MSI 自定义动作
         working-directory: res/msi
@@ -62,7 +77,7 @@ jobs:
         run: |
           nuget restore msi.sln
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          msbuild CustomActions/CustomActions.vcxproj -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
+          msbuild CustomActions/CustomActions.vcxproj -p:Configuration=Release -p:Platform=$env:MSI_PLATFORM /p:TargetVersion=Windows10
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 生成 MSI
@@ -73,17 +88,17 @@ jobs:
           # --revision-version 0：同一版本重复构建版本号不变，便于覆盖安装
           python preprocess.py --app-name Netdesk --revision-version 0 -d ../../dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          msbuild Package/Package.wixproj -p:BuildProjectReferences=false -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
+          msbuild Package/Package.wixproj -p:BuildProjectReferences=false -p:Configuration=Release -p:Platform=$env:MSI_PLATFORM /p:TargetVersion=Windows10
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
           if (-not $msi) { throw "没找到 Package.msi" }
           New-Item -ItemType Directory -Force -Path ../../msi-out | Out-Null
-          Copy-Item $msi.FullName "../../msi-out/Netdesk-$env:VER-Windows-x86_64.msi"
+          Copy-Item $msi.FullName "../../msi-out/Netdesk-$env:VER-Windows-${{ matrix.arch }}.msi"
           Get-ChildItem ../../msi-out | Select-Object Name, Length
 
       - name: 上传 MSI
         uses: actions/upload-artifact@v4
         with:
-          name: netdesk-msi-x86_64
-          path: msi-out/Netdesk-${{ env.VER }}-Windows-x86_64.msi
+          name: netdesk-msi-${{ matrix.arch }}
+          path: msi-out/Netdesk-${{ env.VER }}-Windows-${{ matrix.arch }}.msi
           if-no-files-found: error
