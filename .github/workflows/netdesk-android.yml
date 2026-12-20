@@ -145,7 +145,10 @@ jobs:
           # 无签名证书，用 debug 签名产出可直接安装的 apk
           sed -i "s/signingConfigs.release/signingConfigs.debug/g" ./flutter/android/app/build.gradle
           pushd flutter
-          flutter build apk --release --target-platform android-arm64 --split-per-abi
+          # DouBao-85 2026-12-20：APK 的 versionName 也跟着显示版本（1.5.5.1），
+          # 否则安卓「应用信息」里还是上游 pubspec 的三段号，和安装包文件名对不上。
+          flutter build apk --release --target-platform android-arm64 --split-per-abi \
+            --build-name="${NETDESK_DISPLAY_VERSION}"
           popd
           mkdir -p dist
           cp flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
