@@ -228,14 +228,30 @@ pub fn get_version_from_url(url: &str) -> String {
 pub fn gen_version() {
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-env-changed=NETDESK_DISPLAY_VERSION");
+    println!("cargo:rerun-if-changed=../../VERSION");
+    println!("cargo:rerun-if-changed=./VERSION");
     use std::io::prelude::*;
     let mut file = File::create("./src/version.rs").unwrap();
     // DouBao-85 2026-12-20：内部补丁版用四段版本号（如 1.5.5.1）区分同一上游版本的不同构建。
     // cargo 的 package.version 必须是 semver 三段，所以显示版本走环境变量覆盖。
     let mut display = std::env::var("NETDESK_DISPLAY_VERSION").unwrap_or_default();
     if display.trim().is_empty() {
-        if let Ok(v) = std::fs::read_to_string("../../VERSION") {
-            display = v.trim().to_string();
+        // DouBao-85 2026-12-20：本函数既被根 build.rs（cwd=仓库根）调用，也被 libs/hbb_common 侧使用，
+        // 相对路径不同；统一按多个候选路径探测，避免容器里取不到版本号回落成 1.5.5。
+        let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
+        let mut cands: Vec<String> = vec!["./VERSION".into(), "../../VERSION".into(), "../../../VERSION".into()];
+        if !manifest.is_empty() {
+            cands.push(format!("{manifest}/VERSION"));
+            cands.push(format!("{manifest}/../../VERSION"));
+        }
+        for c in cands {
+            if let Ok(v) = std::fs::read_to_string(&c) {
+                let t = v.trim().to_string();
+                if !t.is_empty() {
+                    display = t;
+                    break;
+                }
+            }
         }
     }
     if !display.trim().is_empty() {
