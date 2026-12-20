@@ -433,7 +433,9 @@ jobs:
             esac
             # The spec hardcodes 1.5.5 (the protocol version), but the package must advertise the
             # netdesk display version so dnf/zypper and the file name agree.
-            sed -i "s/^Version:.*/Version:    ${NETDESK_DISPLAY_VERSION}/" ./res/rpm-flutter.spec
+            # 容器里拿不到 workflow env（run-on-arch 不转发），改读仓库根的 VERSION 文件
+            DISPLAY_VER=$(tr -d '[:space:]' < VERSION)
+            sed -i "s/^Version:.*/Version:    ${DISPLAY_VER}/" ./res/rpm-flutter.spec
             HBB=`pwd` rpmbuild ./res/rpm-flutter.spec -bb
             pushd ~/rpmbuild/RPMS/${{ matrix.job.arch }}
             for name in rustdesk*??.rpm; do
@@ -449,7 +451,7 @@ jobs:
                 sed -i "s/linux\/x64/linux\/arm64/g" ./res/rpm-flutter-suse.spec
                 ;;
             esac
-            sed -i "s/^Version:.*/Version:    ${NETDESK_DISPLAY_VERSION}/" ./res/rpm-flutter-suse.spec
+            sed -i "s/^Version:.*/Version:    ${DISPLAY_VER}/" ./res/rpm-flutter-suse.spec
             HBB=`pwd` rpmbuild ./res/rpm-flutter-suse.spec -bb
             pushd ~/rpmbuild/RPMS/${{ matrix.job.arch }}
             for name in rustdesk*??.rpm; do
