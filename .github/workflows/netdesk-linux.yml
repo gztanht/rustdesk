@@ -537,7 +537,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          pkgs=(res/rustdesk-*.zst)  # DouBao-85：不锁死版本前缀，避免 pkgver 与显示版本不一致时误判为空
+          pkgs=(res/rustdesk-[0-9]*.zst)  # DouBao-85：只取主包，排除 rustdesk-debug-*.zst（debug 包不含 libdrmtap）
           if [ "${#pkgs[@]}" -eq 0 ]; then
             echo "::error::no archlinux package was built"
             exit 1
