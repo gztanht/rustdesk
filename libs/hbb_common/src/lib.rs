@@ -232,8 +232,15 @@ pub fn gen_version() {
     let mut file = File::create("./src/version.rs").unwrap();
     // DouBao-85 2026-12-20：内部补丁版用四段版本号（如 1.5.5.1）区分同一上游版本的不同构建。
     // cargo 的 package.version 必须是 semver 三段，所以显示版本走环境变量覆盖。
-    if let Ok(v) = std::env::var("NETDESK_DISPLAY_VERSION") {
-        if !v.trim().is_empty() {
+    let mut display = std::env::var("NETDESK_DISPLAY_VERSION").unwrap_or_default();
+    if display.trim().is_empty() {
+        if let Ok(v) = std::fs::read_to_string("../../VERSION") {
+            display = v.trim().to_string();
+        }
+    }
+    if !display.trim().is_empty() {
+        let v = display.clone();
+        {
             file.write_all(format!("pub const VERSION: &str = \"{}\";\n", v.trim()).as_bytes())
                 .ok();
             let build_date = format!("{}", chrono::Local::now().format("%Y-%m-%d %H:%M"));

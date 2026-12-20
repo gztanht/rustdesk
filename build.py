@@ -64,6 +64,14 @@ def get_version():
     v = os.environ.get("NETDESK_DISPLAY_VERSION", "").strip()
     if v:
         return v
+    # 容器内打包时环境变量可能没传进来，回落到仓库根目录的 VERSION 文件（同样是 1.5.5.1）
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "VERSION"), encoding="utf-8") as vf:
+            v = vf.read().strip()
+        if v:
+            return v
+    except Exception:
+        pass
     with open("Cargo.toml", encoding="utf-8") as fh:
         for line in fh:
             if line.startswith("version"):
