@@ -513,6 +513,12 @@ jobs:
         if: matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true'
         run: |
           sed -i "s/x86_64/${{ matrix.job.arch }}/g" res/PKGBUILD
+          # DouBao-85 2026-12-20：PKGBUILD 里 pkgver 是上游三段号，改为本次显示版本（1.5.5.1），
+          # 否则包名与下面的产物校验/上传不一致（rustdesk-1.5.5-0 对上 rustdesk-1.5.5.1*）
+          if [ -n "${NETDESK_DISPLAY_VERSION:-}" ]; then
+            sed -i "s/^pkgver=.*/pkgver=${NETDESK_DISPLAY_VERSION}/" res/PKGBUILD
+            grep -n "^pkgver=" res/PKGBUILD || true
+          fi
           if [[ "${{ matrix.job.arch }}" == "aarch64" ]]; then
             sed -i "s/x86_64/aarch64/g" ./res/PKGBUILD
           fi
@@ -531,7 +537,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          pkgs=(res/rustdesk-${{ env.VERSION }}*.zst)
+          pkgs=(res/rustdesk-*.zst)  # DouBao-85：不锁死版本前缀，避免 pkgver 与显示版本不一致时误判为空
           if [ "${#pkgs[@]}" -eq 0 ]; then
             echo "::error::no archlinux package was built"
             exit 1
