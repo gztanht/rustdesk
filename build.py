@@ -59,6 +59,11 @@ def system2(cmd):
 
 
 def get_version():
+    # DouBao-85 2026-12-20：内部补丁版用四段版本号（1.5.5.1）命名产物与安装包，
+    # 避免和上游 1.5.5/1.5.6 混淆；cargo 侧仍用 semver 三段，协议兼容不受影响。
+    v = os.environ.get("NETDESK_DISPLAY_VERSION", "").strip()
+    if v:
+        return v
     with open("Cargo.toml", encoding="utf-8") as fh:
         for line in fh:
             if line.startswith("version"):

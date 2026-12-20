@@ -227,8 +227,26 @@ pub fn get_version_from_url(url: &str) -> String {
 
 pub fn gen_version() {
     println!("cargo:rerun-if-changed=Cargo.toml");
+    println!("cargo:rerun-if-env-changed=NETDESK_DISPLAY_VERSION");
     use std::io::prelude::*;
     let mut file = File::create("./src/version.rs").unwrap();
+    // DouBao-85 2026-12-20：内部补丁版用四段版本号（如 1.5.5.1）区分同一上游版本的不同构建。
+    // cargo 的 package.version 必须是 semver 三段，所以显示版本走环境变量覆盖。
+    if let Ok(v) = std::env::var("NETDESK_DISPLAY_VERSION") {
+        if !v.trim().is_empty() {
+            file.write_all(format!("pub const VERSION: &str = \"{}\";\n", v.trim()).as_bytes())
+                .ok();
+            let build_date = format!("{}", chrono::Local::now().format("%Y-%m-%d %H:%M"));
+            file.write_all(
+                format!(
+                    "#[allow(dead_code)]\npub const BUILD_DATE: &str = \"{build_date}\";\n"
+                )
+                .as_bytes(),
+            )
+            .ok();
+            return;
+        }
+    }
     for line in read_lines("Cargo.toml").unwrap().flatten() {
         let ab: Vec<&str> = line.split('=').map(|x| x.trim()).collect();
         if ab.len() == 2 && ab[0] == "version" {

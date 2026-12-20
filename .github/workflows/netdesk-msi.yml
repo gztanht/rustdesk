@@ -45,7 +45,12 @@ jobs:
       - name: 读取版本号
         shell: pwsh
         run: |
-          $v = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          # DouBao-85 2026-12-20：优先读仓库根目录 VERSION（内部补丁版四段号，如 1.5.5.1）
+          if (Test-Path VERSION) {
+            $v = (Get-Content VERSION -Raw).Trim()
+          } else {
+            $v = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          }
           "VER=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "版本 $v"
 
