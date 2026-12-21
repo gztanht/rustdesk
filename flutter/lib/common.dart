@@ -4410,7 +4410,23 @@ String netdeskDownloadUrl(String version, Map data) {
   if (Platform.isLinux) {
     return base + 'Netdesk-$v-x86_64.rpm';
   }
-  return '${data['page'] ?? ''}';
+  // DouBao-85 2026-12-21：未知平台不再回落到“站点首页”（首页 404），直接不提示更新
+  return '';
+}
+
+
+// DouBao-85 2026-12-21：探测安装包是否已上架（只接受 200）
+Future<bool> netdeskUrlExists(String url) async {
+  final client = HttpClient();
+  try {
+    final req = await client.headUrl(Uri.parse(url)).timeout(const Duration(seconds: 8));
+    final resp = await req.close().timeout(const Duration(seconds: 8));
+    return resp.statusCode == 200;
+  } catch (_) {
+    return false;
+  } finally {
+    client.close(force: true);
+  }
 }
 
 Future<void> netdeskCheckUpdate() async {
@@ -4433,6 +4449,11 @@ Future<void> netdeskCheckUpdate() async {
     }
     final page = netdeskDownloadUrl(latest, data);
     if (page.isEmpty) {
+      return;
+    }
+    // DouBao-85 2026-12-21：先确认安装包可下载再弹窗——服务端缺包时宁可静默，也不给 404 链接
+    if (!await netdeskUrlExists(page)) {
+      debugPrint('netdesk update: $page not available yet');
       return;
     }
     final notes = '${data['notes'] ?? ''}';
