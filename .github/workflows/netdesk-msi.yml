@@ -71,6 +71,19 @@ jobs:
           Rename-Item dist\rustdesk.exe Netdesk.exe
           Get-ChildItem dist | Select-Object -First 8 Name, Length
 
+      - name: 校验客户端产物版本
+        shell: pwsh
+        run: |
+          # DouBao-85 2026-12-21：MSI 只是把客户端产物重新打包；若取到的 run 是旧版本，
+          # 就会出现“文件名 1.5.5.2、关于里却是 1.5.5.1”（今天真实发生）。
+          # 这里强制核对二进制里内嵌的版本，不一致直接失败，绝不产出谎报版本的安装包。
+          $dll = "dist\librustdesk.dll"
+          if (-not (Test-Path $dll)) { $dll = (Get-ChildItem dist -Filter *.dll | Select-Object -First 1).FullName }
+          if (-not $dll) { throw "dist 里没有 dll，无法校验版本" }
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll))
+          if ($text -notmatch [regex]::Escape($env:VER)) { throw "客户端产物内嵌版本与 VERSION($env:VER) 不一致，停止打包" }
+          Write-Host "版本校验通过：$env:VER"
+
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
         with:
