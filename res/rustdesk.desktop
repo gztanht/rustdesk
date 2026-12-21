@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=信息中心远程访问桌面
+Name=远程访问桌面
 GenericName=Remote Desktop
 Comment=信息中心内网远程桌面
 Exec=rustdesk %u

@@ -3071,7 +3071,7 @@ int versionCmp(String v1, String v2) {
 String getWindowName({WindowType? overrideType}) {
   // DouBao-85 2026-12-17: 定制客户端固定中文标题
   final name =
-      isCustomClient ? '信息中心远程访问桌面' : bind.mainGetAppNameSync();
+      isCustomClient ? '远程访问桌面' : bind.mainGetAppNameSync();
   switch (overrideType ?? kWindowType) {
     case WindowType.Main:
       return name;

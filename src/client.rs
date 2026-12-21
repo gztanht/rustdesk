@@ -1690,10 +1690,14 @@ impl Client {
         let sign_pk = match sign_pk {
             Some(v) => v,
             None => {
-                // No trusted peer identity (key-less deployment, or a blob that does not verify
-                // under our root), so no fingerprint binding is possible. Fall through like TCP's
-                // non-secure path with is_secured() false: bailing would only move the session to
-                // a relay that fails the same check and then runs in plaintext.
+                // DouBao-85 2026-12-21：服务端未给出可用签名公钥（典型原因：hbbs 用 -k <公钥>
+                // 启动，sk=None，握手时 pk 永远为空）时，明确报错并中止，不再进入“未加密”分支。
+                // 原因：2026-12-21 14:30 客户端在这条路径上崩溃（macOS 报“意外退出”），
+                //      而继续走非加密分支会让会话既不安全、也不稳定。
+                if !config::RS_PUB_KEY.is_empty() {
+                    bail!("服务器未启用签名密钥，已中止连接（请在服务端用 -k _ 或私钥启动 hbbs）");
+                }
+                // 无内置公钥的部署才回落到旧的非加密分支。
                 // send an empty message out in case server is setting up secure and waiting for first message
                 conn.send(&Message::new()).await?;
                 return Ok(option_pk);

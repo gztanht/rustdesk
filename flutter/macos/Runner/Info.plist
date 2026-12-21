@@ -13,9 +13,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>远程访问</string>
+	<string>远程访问桌面</string>
 	<key>CFBundleDisplayName</key>
-	<string>信息中心远程访问桌面</string>
+	<string>远程访问桌面</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
