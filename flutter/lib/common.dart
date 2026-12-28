@@ -4429,6 +4429,104 @@ Future<bool> netdeskUrlExists(String url) async {
   }
 }
 
+/// 下载安装包并就地安装（DouBao-85 2026-12-28）。
+/// 之前「立即下载」只是 launchUrl 打开浏览器，用户还得自己把 dmg 拖进 /Applications，
+/// 表现为“提示有新版本、下载了却不安装”。这里改成真安装：
+/// macOS 下载 dmg → 调起 `Netdesk --update <dmg>`，由客户端内置的事务式更新器
+/// （sha256 校验 + 备份回滚 + 替换 /Applications/Netdesk.app + 重启）完成，
+/// 中途 macOS 会弹一次管理员密码（写入 /Applications 必须授权）。
+Future<void> netdeskDownloadAndInstall(String url) async {
+  if (!isMacOS) {
+    await launchUrl(Uri.parse(url));
+    return;
+  }
+  final ctx = Get.context;
+  if (ctx == null) {
+    return;
+  }
+  final msg = ValueNotifier<String>('正在下载安装包…');
+  final pct = ValueNotifier<double>(-1);
+  showDialog<void>(
+    context: ctx,
+    barrierDismissible: false,
+    builder: (_) => AlertDialog(
+      title: const Text('正在更新 Netdesk'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        ValueListenableBuilder<String>(
+            valueListenable: msg, builder: (_, v, __) => Text(v)),
+        const SizedBox(height: 12),
+        ValueListenableBuilder<double>(
+            valueListenable: pct,
+            builder: (_, v, __) =>
+                LinearProgressIndicator(value: v < 0 ? null : v)),
+      ]),
+    ),
+  );
+  try {
+    final fileName = url.split('/').last.split('?').first;
+    final tmpDir = await Directory.systemTemp.createTemp('netdesk_update_');
+    final dmg = File('${tmpDir.path}/$fileName');
+    final client = HttpClient();
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      final resp = await req.close();
+      if (resp.statusCode != 200) {
+        throw '下载失败：HTTP ${resp.statusCode}';
+      }
+      final total = resp.contentLength;
+      final sink = dmg.openWrite();
+      var received = 0;
+      await for (final chunk in resp) {
+        received += chunk.length;
+        sink.add(chunk);
+        if (total > 0) {
+          pct.value = received / total;
+          msg.value =
+              '正在下载安装包… ${(pct.value * 100).toStringAsFixed(0)}%';
+        }
+      }
+      await sink.flush();
+      await sink.close();
+    } finally {
+      client.close(force: true);
+    }
+    if (await dmg.length() < 1024 * 1024) {
+      throw '安装包不完整（${await dmg.length()} 字节）';
+    }
+    msg.value = '正在安装…如系统提示，请输入管理员密码';
+    pct.value = 1;
+    // 交给客户端自带的 CLI 更新入口，避免 GUI 在替换自己时被锁住
+    await Process.start(Platform.resolvedExecutable, ['--update', dmg.path],
+        mode: ProcessStartMode.detached);
+    await Future.delayed(const Duration(seconds: 2));
+    exit(0);
+  } catch (e) {
+    if (ctx.mounted) {
+      Navigator.of(ctx, rootNavigator: true).pop();
+    }
+    if (ctx.mounted) {
+      showDialog<void>(
+        context: ctx,
+        builder: (d) => AlertDialog(
+          title: const Text('更新失败'),
+          content: Text('$e\n\n可手动下载：$url'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(d).pop(),
+                child: const Text('知道了')),
+            TextButton(
+                onPressed: () {
+                  Navigator.of(d).pop();
+                  launchUrl(Uri.parse(url));
+                },
+                child: const Text('手动下载')),
+          ],
+        ),
+      );
+    }
+  }
+}
+
 Future<void> netdeskCheckUpdate() async {
   try {
     final body = await netdeskFetchManifest();
@@ -4474,9 +4572,10 @@ Future<void> netdeskCheckUpdate() async {
           TextButton(
               onPressed: () {
                 Navigator.of(dialogCtx).pop();
-                launchUrl(Uri.parse(page));
+                // DouBao-85 2026-12-28：macOS 改为“就地安装”，不再只丢给浏览器
+                netdeskDownloadAndInstall(page);
               },
-              child: const Text('立即下载')),
+              child: Text(isMacOS ? '立即更新' : '立即下载')),
         ],
       ),
     );
