@@ -4527,31 +4527,46 @@ Future<void> netdeskDownloadAndInstall(String url) async {
   }
 }
 
-Future<void> netdeskCheckUpdate() async {
+/// 检查自建更新源（rustdesk.dgarden.vip/version.json）。
+/// [manual] 为 true 时表示用户手动点了「检查更新」，每种失败/已最新都要给明确反馈，
+/// 不能像启动时那样静默返回（DouBao-85 2026-12-29）。
+Future<void> netdeskCheckUpdate({bool manual = false}) async {
+  void manualToast(String msg) {
+    if (manual) {
+      showToast(msg);
+    }
+  }
+
   try {
     final body = await netdeskFetchManifest();
     if (body == null) {
+      manualToast('检查更新失败：无法访问更新服务器');
       return;
     }
     final data = jsonDecode(body);
     if (data is! Map) {
+      manualToast('检查更新失败：版本信息格式错误');
       return;
     }
     final latest = '${data['version'] ?? ''}';
     if (latest.isEmpty) {
+      manualToast('检查更新失败：版本信息为空');
       return;
     }
     final current = await bind.mainGetVersion();
     if (netdeskVersionNumber(latest) <= netdeskVersionNumber(current)) {
+      manualToast('已是最新版本 $current');
       return;
     }
     final page = netdeskDownloadUrl(latest, data);
     if (page.isEmpty) {
+      manualToast('发现 $latest，但当前平台没有对应安装包');
       return;
     }
     // DouBao-85 2026-12-21：先确认安装包可下载再弹窗——服务端缺包时宁可静默，也不给 404 链接
     if (!await netdeskUrlExists(page)) {
       debugPrint('netdesk update: $page not available yet');
+      manualToast('发现 $latest，但安装包还没上传完成，稍后再试');
       return;
     }
     final notes = '${data['notes'] ?? ''}';

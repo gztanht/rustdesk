@@ -573,6 +573,16 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
         onPressed: () => ffi.cursorModel.reset(),
         actionId: kShortcutActionResetCanvas));
   }
+  // DouBao-85 2026-12-29：一键复位远端键盘/鼠标状态。
+  // 远端卡住 Ctrl/Cmd（表现为打不出字、一拖变框选）时不用断开重连，点这里即可。
+  if (isDefaultConn && perms['keyboard'] != false) {
+    v.add(TTextMenu(
+        child: Text(translate('Release stuck keys')),
+        onPressed: () async {
+          await ffi.inputModel.forceReleaseInput();
+          showToast(translate('Successful'));
+        }));
+  }
 
   // https://github.com/rustdesk/rustdesk/pull/9731
   // Does not work for connection established by "accept".

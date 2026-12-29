@@ -2654,6 +2654,12 @@ class _AboutState extends State<_About> {
               SelectionArea(
                   child: Text('${translate('Build Date')}: $buildDate')
                       .marginSymmetric(vertical: 4.0)),
+              // DouBao-85 2026-12-29：手动检查更新入口（原来只有启动后 3 秒自动查一次，没有按钮）
+              if (isCustomClient)
+                InkWell(
+                    onTap: () => netdeskCheckUpdate(manual: true),
+                    child: Text('检查更新', style: linkStyle)
+                        .marginSymmetric(vertical: 4.0)),
               if (!isWeb)
                 SelectionArea(
                     child: Text('${translate('Fingerprint')}: $fingerprint')

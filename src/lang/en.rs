@@ -9,6 +9,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Slogan_tip", "Made with heart in this chaotic world!"),
         ("Build Date", "Build date"),
         ("Audio Input", "Audio input"),
+        ("Release stuck keys", "Release stuck keys"),
         ("Hardware Codec", "Hardware codec"),
         ("ID Server", "ID server"),
         ("Relay Server", "Relay server"),

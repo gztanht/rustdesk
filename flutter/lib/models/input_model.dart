@@ -1453,6 +1453,53 @@ class InputModel {
     await _sendMouseUnchecked(type, button);
   }
 
+  /// DouBao-85 2026-12-29：强制让远端「松开所有修饰键 + 松开所有鼠标键」。
+  ///
+  /// 远端只要收到 keydown 没收到 keyup，就会认为 Ctrl/Cmd/Shift 一直按着，
+  /// 表现为“打不出字、鼠标一拖就变框选”。本机快捷键被 macOS 抢走（Cmd+Tab、
+  /// Ctrl+Space 切输入法）、窗口失焦、键盘抓取被系统收回时都会出现。
+  /// 这里不看本地是否记录过按键，直接补发一遍 up 事件，属于兜底复位。
+  Future<void> forceReleaseInput({bool releaseMouse = true}) async {
+    if (parent.target?.closed == true) return;
+    final releases = <Future<void>>[];
+    for (final key in const [
+      PhysicalKeyboardKey.controlLeft,
+      PhysicalKeyboardKey.controlRight,
+      PhysicalKeyboardKey.altLeft,
+      PhysicalKeyboardKey.altRight,
+      PhysicalKeyboardKey.shiftLeft,
+      PhysicalKeyboardKey.shiftRight,
+      PhysicalKeyboardKey.metaLeft,
+      PhysicalKeyboardKey.metaRight,
+    ]) {
+      final label = physicalKeyMap[key.usbHidUsage];
+      if (label == null) continue;
+      releases.add(bind.sessionInputKey(
+        sessionId: sessionId,
+        name: label,
+        down: false,
+        press: false,
+        alt: false,
+        ctrl: false,
+        shift: false,
+        command: false,
+      ));
+    }
+    if (releaseMouse) {
+      for (final button in [MouseButtons.left, MouseButtons.right]) {
+        releases.add(_sendMouseUnchecked(_kMouseEventUp, button));
+      }
+    }
+    try {
+      await Future.wait(releases);
+    } catch (e) {
+      debugPrint('forceReleaseInput failed: $e');
+    }
+    resetModifiers();
+    toReleaseKeys.reset();
+    _localFlutterShortcuts.clear();
+  }
+
   void enterOrLeave(bool enter) {
     toReleaseKeys.release(handleKeyEvent);
     toReleaseRawKeys.release(handleRawKeyEvent);

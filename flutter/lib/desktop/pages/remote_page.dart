@@ -336,6 +336,10 @@ class _RemotePageState extends State<RemotePage>
     } else {
       if (_macOSInputActive) {
         _ffi.inputModel.enterOrLeave(false);
+        // DouBao-85 2026-12-29：本地窗口一失焦就补发一次修饰键抬起。
+        // 之前只抬被本地记录过的按键，若按键被系统快捷键/CGEventTap 提前吃掉，
+        // 远端就会永久认为 Ctrl/Cmd 按着（“打不出字、一拖变框选”）。
+        _ffi.inputModel.forceReleaseInput();
         _macOSInputActive = false;
       }
       if (_isMacOSKeyboardContextActive) {
