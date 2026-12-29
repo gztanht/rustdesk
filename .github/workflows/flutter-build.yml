@@ -77,12 +77,19 @@ env:
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   VCPKG_CMAKE_VERSION: "4.3.0"
   ARMV7_VCPKG_COMMIT_ID: "6f29f12e82a8293156836ad81cc9bf5af41fe836" # 2025.01.13, got "/opt/artifacts/vcpkg/vcpkg: No such file or directory" with latest version
-  VERSION: "1.5.5.3" # DouBao-85 2026-12-20：内部补丁版本号，区别于上游 1.5.5/1.5.6
-  NETDESK_DISPLAY_VERSION: "1.5.5.3" # 应用内/产物显示版本（四段），由 lib.rs gen_version 与 build.py get_version 读取
+  VERSION: "1.5.5.4" # DouBao-85 2026-12-20：内部补丁版本号，区别于上游 1.5.5/1.5.6
+  NETDESK_DISPLAY_VERSION: "1.5.5.4" # 应用内/产物显示版本（四段），由 lib.rs gen_version 与 build.py get_version 读取
   NDK_VERSION: "r28c"
   #signing keys env variable checks
   ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
   MACOS_P12_BASE64: "${{ secrets.MACOS_P12_BASE64 }}"
+  # DouBao-85 2026-12-29：自有固定身份签名（自签证书）。没有 Apple 开发者账号时，
+  # 用这张固定证书替代 ad-hoc，签名后的 code requirement 不再绑定 cdhash，
+  # 屏幕录制/辅助功能等 TCC 授权才能跨版本延续。
+  NETDESK_P12_BASE64: "${{ secrets.NETDESK_P12_BASE64 }}"
+  NETDESK_P12_PASSWORD: "${{ secrets.NETDESK_P12_PASSWORD }}"
+  NETDESK_CERT_PEM_BASE64: "${{ secrets.NETDESK_CERT_PEM_BASE64 }}"
+  NETDESK_CERT_ID: "Netdesk Internal Code Signing"
   UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   PUBLISH_UPDATE_METADATA: "${{ inputs.publish-update-metadata }}"
   SIGN_BASE_URL: "-2"
@@ -749,6 +756,26 @@ jobs:
           security default-keychain -s rustdesk.keychain
           security find-identity -v
 
+      - name: Prepare Netdesk fixed signing identity
+        if: env.NETDESK_P12_BASE64 != null && env.NETDESK_P12_BASE64 != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          PASS="${NETDESK_P12_PASSWORD}"
+          KC="$RUNNER_TEMP/netdesk-ci.keychain-db"
+          echo "$NETDESK_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/netdesk.p12"
+          echo "$NETDESK_CERT_PEM_BASE64" | base64 --decode > "$RUNNER_TEMP/netdesk-cert.pem"
+          security create-keychain -p "$PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$PASS" "$KC"
+          security import "$RUNNER_TEMP/netdesk.p12" -k "$KC" -P "$PASS" -T /usr/bin/codesign -T /usr/bin/security -A
+          security default-keychain -s "$KC"
+          security list-keychains -d user -s "$KC"
+          # 自签证书必须在这台构建机显式信任，find-identity 才会把它算作有效身份
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/netdesk-cert.pem"
+          security find-identity -v -p codesigning
+          security find-identity -v -p codesigning | grep -q "$NETDESK_CERT_ID"
+
       - name: Import notarize key
         if: env.MACOS_P12_BASE64 != null && env.MACOS_P12_BASE64 != ''
         uses: timheuer/base64-to-file@adaa40c0c581f276132199d4cf60afa07ce60eac # v1.2
@@ -965,8 +992,24 @@ jobs:
           mv "$REL/RustDesk.app" "$REL/Netdesk.app"
           mv "$REL/Netdesk.app/Contents/MacOS/RustDesk" "$REL/Netdesk.app/Contents/MacOS/Netdesk"
           /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable Netdesk" "$REL/Netdesk.app/Contents/Info.plist"
-          codesign --force --deep --sign - "$REL/Netdesk.app"
+          if [ -n "${NETDESK_P12_BASE64:-}" ]; then
+            # DouBao-85 2026-12-29：改用固定自签证书签名。ad-hoc 的 designated requirement 是
+            # cdhash H"..."，每编一版就变，TCC 授权必然作废；用固定证书后 DR 变成
+            # identifier + certificate leaf，跨版本稳定，权限不用重给。
+            # 证书同时打进包内（Contents/Resources/netdesk-codesign.pem），供升级脚本在
+            # 客户端一次性建信任（System keychain），否则客户端验签失败仍会退化成“无授权”。
+            KC="$RUNNER_TEMP/netdesk-ci.keychain-db"
+            security unlock-keychain -p "$NETDESK_P12_PASSWORD" "$KC"
+            mkdir -p "$REL/Netdesk.app/Contents/Resources"
+            cp "$RUNNER_TEMP/netdesk-cert.pem" "$REL/Netdesk.app/Contents/Resources/netdesk-codesign.pem"
+            codesign --force --deep --sign "$NETDESK_CERT_ID" --keychain "$KC" "$REL/Netdesk.app"
+            echo "固定身份签名：$NETDESK_CERT_ID"
+          else
+            codesign --force --deep --sign - "$REL/Netdesk.app"
+            echo "ad-hoc 签名（未配置 NETDESK_P12_BASE64）"
+          fi
           codesign --verify --deep --strict "$REL/Netdesk.app"
+          codesign -d -r- "$REL/Netdesk.app" 2>&1 | tail -1
           # 架构自检：防止再出现“标称 aarch64 实际是 x86_64”的错包（那是上一版打不开的根因之一）
           EXPECT="${{ matrix.job.arch == 'aarch64' && 'arm64' || 'x86_64' }}"
           for b in "$REL/Netdesk.app/Contents/MacOS/Netdesk" "$REL/Netdesk.app/Contents/MacOS/service"; do
