@@ -684,6 +684,49 @@ class InputModel {
     }
   }
 
+  /// DouBao-85 2026-12-31：用当前按键事件自带的物理修饰键状态校正本地缓存。
+  ///
+  /// 本机系统快捷键（Ctrl+Space 切输入法、Cmd+Shift+4 截屏、Cmd+Tab）会把
+  /// 修饰键的抬起事件吃掉，缓存里的 ctrl/shift/alt/command 就一直为 true，
+  /// 之后每个按键都带着修饰键发到远端，表现为「远端输入不正常」。
+  /// 这里在下一个按键到来时发现不一致，先补发抬起再发这个键。
+  void _reconcileStaleModifiers(KeyEvent e) {
+    if (e is KeyUpEvent) return;
+    final stale = <PhysicalKeyboardKey>[];
+    if (ctrl && !e.isControlPressed) {
+      ctrl = false;
+      stale.add(PhysicalKeyboardKey.controlLeft);
+    }
+    if (shift && !e.isShiftPressed) {
+      shift = false;
+      stale.add(PhysicalKeyboardKey.shiftLeft);
+    }
+    if (alt && !e.isAltPressed) {
+      alt = false;
+      stale.add(PhysicalKeyboardKey.altLeft);
+    }
+    if (command && !e.isMetaPressed) {
+      command = false;
+      stale.add(PhysicalKeyboardKey.metaLeft);
+    }
+    if (stale.isEmpty) return;
+    debugPrint('reconcile: release stale modifiers $stale');
+    for (final key in stale) {
+      final label = physicalKeyMap[key.usbHidUsage];
+      if (label == null) continue;
+      bind.sessionInputKey(
+        sessionId: sessionId,
+        name: label,
+        down: false,
+        press: false,
+        alt: false,
+        ctrl: false,
+        shift: false,
+        command: false,
+      );
+    }
+  }
+
   void handleKeyUpEventModifiers(KeyEvent e) {
     if (e.logicalKey == LogicalKeyboardKey.altLeft) {
       alt = false;
@@ -891,6 +934,9 @@ class InputModel {
       handleKeyUpEventModifiers(e);
     } else if (e is KeyDownEvent) {
       handleKeyDownEventModifiers(e);
+    }
+    if (e is! KeyUpEvent) {
+      _reconcileStaleModifiers(e);
     }
 
     bool isMobileAndMapMode = false;

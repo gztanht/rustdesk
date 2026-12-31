@@ -837,6 +837,14 @@ fn release_remote_keys_for_events(keyboard_mode: &str, to_release: HashMap<Key, 
         }
         event.event_type = EventType::KeyRelease(key);
         client::process_event(keyboard_mode, &event, None);
+        // DouBao-85 2026-12-31: 补发抬起后同步清掉修饰键缓存，
+        // 否则 MODIFIERS_STATE 里仍留着 true，之后每个按键都会带上修饰键。
+        {
+            let mut ms = MODIFIERS_STATE.lock().unwrap();
+            if ms.contains_key(&key) {
+                ms.insert(key, false);
+            }
+        }
         // If Alt or AltGr is pressed, we need to send another key stoke to release it.
         // Because the controlled side may hold the alt state, if local window is switched by [Alt + Tab].
         if key == Key::Alt || key == Key::AltGr {
