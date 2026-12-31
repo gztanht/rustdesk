@@ -90,6 +90,7 @@ class _RemotePageState extends State<RemotePage>
         WidgetsBindingObserver,
         TickerProviderStateMixin {
   Timer? _timer;
+  Timer? _macOSGrabWatchdog;
   String keyboardMode = "legacy";
   bool _isWindowBlur = false;
   // Known macOS remote-input trade-offs (kept simple intentionally):
@@ -157,6 +158,19 @@ class _RemotePageState extends State<RemotePage>
       WidgetsBinding.instance.addObserver(this);
       _tabStateSubscription =
           widget.tabController?.state.listen(_onMacOSTabStateChanged);
+      // DouBao-85 2026-12-31：键盘抓取巡检兜底。
+      // 抓取会被系统/切 Space/切窗口/授权框悄悄收回，而 Dart 侧的焦点闩锁
+      // 不一定能自洽回来，结果就是「一个字也打不进去，只能重新开关页面」。
+      // 只要窗口在前台、本 tab 选中、指针在画面内，就周期性把抓取要回来。
+      _macOSGrabWatchdog =
+          Timer.periodic(const Duration(milliseconds: 1200), (_) {
+        if (!mounted || _macOSInputActive || _isWindowBlur) return;
+        if (!stateGlobal.isFocused.value || !_isSelectedTab) return;
+        if (!_cursorOverImage.value) return;
+        if (!_blockableOverlayState.middleBlocked.isFalse) return;
+        _macOSLocalFocusLost = false;
+        _syncMacOSKeyboardGrab(reassert: true, allowInactiveLifecycle: true);
+      });
     }
     Get.put<FFI>(_ffi, tag: widget.id);
     _ffi.imageModel.addCallbackOnFirstImage((String peerId) {
@@ -329,7 +343,9 @@ class _RemotePageState extends State<RemotePage>
     if (_rawKeyFocusNode.hasPrimaryFocus) {
       final explicitRequest = _macOSExplicitFocusRequestPending;
       _macOSExplicitFocusRequestPending = false;
-      if (explicitRequest && _isMacOSKeyboardContextActive) {
+      if (_isMacOSKeyboardContextActive) {
+        // DouBao-85 2026-12-31：本地焦点节点已拿到主焦点，就不该再保留
+        // “本地焦点丢失”的闩锁，否则一次系统弹窗之后键盘永久失效。
         _macOSLocalFocusLost = false;
       }
       _syncMacOSKeyboardGrab(allowInactiveLifecycle: explicitRequest);
@@ -524,6 +540,13 @@ class _RemotePageState extends State<RemotePage>
     }
     if (isMacOS) stateGlobal.getInputSource(force: true);
     stateGlobal.isFocused.value = true;
+    if (isMacOS && _blockableOverlayState.middleBlocked.isFalse) {
+      // DouBao-85 2026-12-31：窗口重新拿到焦点即说明本地焦点已回来。
+      // 之前这里只在相对鼠标模式下清 `_macOSLocalFocusLost`，其它情况该闩锁
+      // 一直是 true，于是 `_syncMacOSKeyboardGrab` 永远判定不该抓键盘，
+      // 指针始终停在画面内（不再触发 PointerEnter）时表现为完全打不进字。
+      _macOSLocalFocusLost = false;
+    }
 
     // Normal macOS windows wait for PointerEnter or PointerDown. A focused
     // fullscreen Space queues delayed recovery; if this window blurs again, the
@@ -696,6 +719,8 @@ class _RemotePageState extends State<RemotePage>
     }
     await _ffi.close(closeSession: closeSession);
     _timer?.cancel();
+    _macOSGrabWatchdog?.cancel();
+    _macOSGrabWatchdog = null;
     _ffi.dialogManager.dismissAll();
     if (closeSession) {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
