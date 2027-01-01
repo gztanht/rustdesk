@@ -693,19 +693,19 @@ class InputModel {
   void _reconcileStaleModifiers(KeyEvent e) {
     if (e is KeyUpEvent) return;
     final stale = <PhysicalKeyboardKey>[];
-    if (ctrl && !e.isControlPressed) {
+    if (ctrl && !HardwareKeyboard.instance.isControlPressed) {
       ctrl = false;
       stale.add(PhysicalKeyboardKey.controlLeft);
     }
-    if (shift && !e.isShiftPressed) {
+    if (shift && !HardwareKeyboard.instance.isShiftPressed) {
       shift = false;
       stale.add(PhysicalKeyboardKey.shiftLeft);
     }
-    if (alt && !e.isAltPressed) {
+    if (alt && !HardwareKeyboard.instance.isAltPressed) {
       alt = false;
       stale.add(PhysicalKeyboardKey.altLeft);
     }
-    if (command && !e.isMetaPressed) {
+    if (command && !HardwareKeyboard.instance.isMetaPressed) {
       command = false;
       stale.add(PhysicalKeyboardKey.metaLeft);
     }
